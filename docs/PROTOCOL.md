@@ -84,6 +84,15 @@ JO-1MDW:
 
 1. `30001` STA_RELAY_REQ with a fresh `CID` (client id + timestamp) and an SDP
    → `31001` (`RSLT 200`).
+   The official app (3.14, read from its native libraries) sends a real offer
+   here: its own certificate fingerprint, ICE credentials and local
+   candidates, session-level `a=setup:actpass`, PCMU `sendonly`. `31001`
+   carries the relay's answer in `BODY.SDP`; the app completes ICE then the
+   DTLS handshake with it (as DTLS server: it only listens) within 13 s,
+   **before** `23021`. On failure it clears its request queue: `23021` is
+   never sent. The library does the same when given a `publisher_factory`
+   (`aiphone_jo.publisher.AiortcRelayPublisher`); otherwise it sends a
+   placeholder offer, which the relay accepts too.
 2. `23021` MNT_REQ (`CKIND 1`, `TMID`/`TMKIND` of the camera station, same
    `CID`) → `24021` (`RSLT 200`; `486` = busy).
 3. Door command (`26021` or `26121`), and/or media signaling:
