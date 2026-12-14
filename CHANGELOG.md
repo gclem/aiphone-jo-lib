@@ -6,6 +6,18 @@ All notable changes to `aiphone-jo` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `publisher_factory` (`AiphoneJoClient`): each monitoring session opens a
+  real publisher connection with `STA_RELAY_REQ` (30001), applies the relay's
+  answer carried by `31001` and completes ICE then DTLS before `MNT_REQ`
+  (23021), as the official app does. If it fails within 13 s, `MNT_REQ` is
+  not sent, the relay room is left (`LEAVE_USER_REQ`) and `PublisherError`
+  is raised. `AiortcRelayPublisher` (`aiphone_jo.publisher`, `media` extra)
+  implements it with aiortc; `MonitorSession.publisher_trace` reports what it
+  did (answer `a=setup`, ICE and DTLS durations, final state). Without a
+  factory nothing changes.
+
 ## [0.4.7] - 2026-11-16
 
 ### Added
