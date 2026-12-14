@@ -6,6 +6,8 @@ All notable changes to `aiphone-jo` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-14
+
 ### Added
 
 - `publisher_factory` (`AiphoneJoClient`): each monitoring session opens a
