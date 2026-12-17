@@ -6,6 +6,15 @@ All notable changes to `aiphone-jo` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `regist_client` (and so `PairingFlow.register_cloud`) follows the server of
+  another region: when the `/registClient` reply carries both `SRVURL` and
+  `SRVROOTCA`, the same OTP is registered on that server, once, as the official
+  app does. Such a reply was rejected as incomplete. Only `aiphone-app.net`
+  servers are accepted. Based on the app's code, not yet seen on a real
+  installation.
+
 ## [0.4.8] - 2026-12-14
 
 ### Added

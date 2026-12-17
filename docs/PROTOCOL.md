@@ -51,6 +51,12 @@ retry the step; other errors require a new connection.
 | `/getRoomInfo` | `CLIID`, `SYS`, `SID` | `MGMT` with parallel arrays `ID`, `KIND`, `NAME`, `CAMERA`, `KEY`, `PROP`, `PROCFLG` |
 | `/deleteClientInfo` | `CLIID`, `SID`, `SYS` | `CLIID` |
 
+A `/registClient` reply carrying both `SRVURL` and `SRVROOTCA` names the server
+of another region: the official app (3.14, read statically) always starts with
+`api-r1.jo.aiphone-app.net`, then registers again on that server with the same
+`OTPASS`. `SRVURL` alone is the server in use. No such reply has been captured
+yet.
+
 Only HTTP 200 carries a usable reply. A camera entrance station has
 `KIND` 5 and `CAMERA` 1.
 
