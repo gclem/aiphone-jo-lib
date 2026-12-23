@@ -6,6 +6,8 @@ All notable changes to `aiphone-jo` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-23
+
 ### Fixed
 
 - `regist_client` (and so `PairingFlow.register_cloud`) follows the server of
