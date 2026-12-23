@@ -486,6 +486,25 @@ async def test_reconnect_drops_an_unfinished_registration(pki: Pki) -> None:
             assert flow_step(flow) is PairingStep.CONNECTED
 
 
+async def test_redirected_registration_is_deleted_on_its_own_server(pki: Pki) -> None:
+    other = "api-r4.jo.aiphone-app.net"
+    final = regist_payload(pki)
+    final["BODY"]["SRVURL"] = other
+    redirect = {"BODY": {"SRVURL": other, "SRVROOTCA": pki.cert_pem}}
+    session = FakeSession(payload=final)
+    session.routes["https://api-r1.jo.aiphone-app.net/registClient"] = (200, redirect)
+    session.routes["/deleteClientInfo"] = (200, {"BODY": {"CLIID": CLIENT_ID}})
+    async with tls_monitor(pki) as monitor:
+        flow = PairingFlow(session)  # type: ignore[arg-type]
+        await _flow_until(flow, monitor, PairingStep.CLOUD_REGISTERED)
+        assert await flow.cancel() is True
+    assert [call["url"].split("/", 3)[2] for call in session.calls] == [
+        "api-r1.jo.aiphone-app.net",
+        other,
+        other,
+    ]
+
+
 async def test_completed_registration_is_never_deleted(pki: Pki) -> None:
     session = FakeSession(payload=regist_payload(pki))
     async with tls_monitor(pki) as monitor:

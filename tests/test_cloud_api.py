@@ -18,6 +18,7 @@ from aiphone_jo.cloud_api import (
     get_room_info,
     parse_regist_response,
     parse_room_info_response,
+    redirect_origin,
     regist_client,
     regist_url,
     room_info_url,
@@ -48,7 +49,7 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Fake aiohttp session; ``routes`` maps a URL path to (status, payload)."""
+    """Fake aiohttp session; ``routes`` maps a URL, or its path, to (status, payload)."""
 
     def __init__(self, status: int = 200, payload: Any = None) -> None:
         self.status = status
@@ -65,7 +66,8 @@ class FakeSession:
         if self.error:
             raise self.error
         self.calls.append({"url": url, **kwargs, "json": json.loads(kwargs["data"])})
-        status, payload = self.routes.get("/" + url.split("/", 3)[-1], (self.status, self.payload))
+        default = self.routes.get("/" + url.split("/", 3)[-1], (self.status, self.payload))
+        status, payload = self.routes.get(url, default)
         return FakeResponse(status, payload)
 
 
@@ -159,6 +161,96 @@ async def test_regist_client_rejects_non_200_and_network_errors(pki: Pki) -> Non
             origin="a.aiphone-app.net",
         )
     assert invalid.value.kind == "invalid_response"
+
+
+R1 = "api-r1.jo.aiphone-app.net"
+R4 = "api-r4.jo.aiphone-app.net"
+
+
+def redirect_payload(pki: Pki, server: object = R4) -> dict[str, Any]:
+    """Reply naming another server: no identity, only its name and root CA."""
+    return {"BODY": {"SRVURL": server, "SRVROOTCA": pki.cert_pem}}
+
+
+def test_redirect_needs_both_the_server_and_its_root_ca(pki: Pki) -> None:
+    assert redirect_origin(redirect_payload(pki), R1) == R4
+    # The server in use is always named: alone, it is not a redirect.
+    assert redirect_origin(regist_payload(pki), R4) is None
+    assert redirect_origin({"BODY": {"SRVROOTCA": pki.cert_pem}}, R1) is None
+    assert redirect_origin({"BODY": {"SRVURL": R4, "SRVROOTCA": ""}}, R1) is None
+    assert redirect_origin(redirect_payload(pki, R1.upper()), R1) is None
+    assert redirect_origin({}, R1) is None
+    assert redirect_origin(None, R1) is None
+
+
+@pytest.mark.parametrize("complete", [False, True])
+async def test_regist_client_follows_the_server_of_another_region(pki: Pki, complete: bool) -> None:
+    redirect = redirect_payload(pki)
+    if complete:
+        # As in the official app, both fields matter, not what is missing.
+        redirect["BODY"] = {**regist_payload(pki)["BODY"], **redirect["BODY"], "CLIID": "first"}
+    final = regist_payload(pki)
+    final["BODY"]["SRVURL"] = R4
+    session = FakeSession()
+    session.routes = {regist_url(R1): (200, redirect), regist_url(R4): (200, final)}
+    credentials = await regist_client(
+        session,  # type: ignore[arg-type]
+        otp="otp-1",
+        origin=R1,
+        system_version="00:00",
+    )
+    assert [call["url"] for call in session.calls] == [regist_url(R1), regist_url(R4)]
+    assert [call["json"]["BODY"]["OTPASS"] for call in session.calls] == ["otp-1", "otp-1"]
+    assert session.calls[1]["json"]["BODY"]["SYSVER"] == "00:00"
+    assert credentials.client_id == CLIENT_ID
+    assert credentials.api_origin == R4
+    assert credentials.root_ca_pem is None
+
+
+async def test_redirected_server_is_kept_when_its_reply_names_none(pki: Pki) -> None:
+    final = regist_payload(pki)
+    del final["BODY"]["SRVURL"]
+    session = FakeSession()
+    session.routes = {
+        regist_url(R1): (200, redirect_payload(pki)),
+        regist_url(R4): (200, final),
+    }
+    credentials = await regist_client(session, otp="x", origin=R1)  # type: ignore[arg-type]
+    assert credentials.api_origin == R4
+
+
+async def test_regist_client_does_not_loop_between_servers(pki: Pki) -> None:
+    session = FakeSession()
+    session.routes = {
+        regist_url(R1): (200, redirect_payload(pki, R4)),
+        regist_url(R4): (200, redirect_payload(pki, R1)),
+    }
+    with pytest.raises(CloudApiError, match="more than once") as err:
+        await regist_client(session, otp="x", origin=R1)  # type: ignore[arg-type]
+    assert err.value.kind == "invalid_response"
+    assert len(session.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "server", ["evil.example", "https://api-r4.jo.aiphone-app.net", "192.0.2.1", "a b", 4]
+)
+async def test_regist_client_refuses_a_redirect_outside_aiphone(pki: Pki, server: object) -> None:
+    session = FakeSession(payload=redirect_payload(pki, server))
+    with pytest.raises(CloudApiError, match="outside aiphone-app") as err:
+        await regist_client(session, otp="x", origin=R1)  # type: ignore[arg-type]
+    assert err.value.kind == "invalid_response"
+    assert len(session.calls) == 1
+
+
+async def test_error_of_the_redirected_server_is_reported(pki: Pki) -> None:
+    session = FakeSession()
+    session.routes = {
+        regist_url(R1): (200, redirect_payload(pki)),
+        regist_url(R4): (403, None),
+    }
+    with pytest.raises(CloudApiError, match="HTTP 403") as err:
+        await regist_client(session, otp="x", origin=R1)  # type: ignore[arg-type]
+    assert err.value.status == 403
 
 
 def test_room_info_body(credentials: CloudCredentials) -> None:
