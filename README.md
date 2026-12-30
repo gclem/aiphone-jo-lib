@@ -74,9 +74,8 @@ from aiphone_jo import PairingFlow, discover
 async with aiohttp.ClientSession() as session:
     monitor = (await discover())[0]
     async with PairingFlow(session) as flow:
-        peer = await flow.connect(monitor)       # TLS handshake, nothing sent yet
+        peer = await flow.connect(monitor)       # TLS, then the monitor displays a code
         flow.approve(peer.fingerprint)           # after the user checked it
-        await flow.request_code()                # the monitor displays a code
         await flow.authenticate(input("Code: "))
         await flow.register_cloud()              # /registClient
         credentials = await flow.register_terminal("Home")
