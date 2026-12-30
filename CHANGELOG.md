@@ -6,6 +6,45 @@ All notable changes to `aiphone-jo` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Pairing no longer keeps the monitor waiting. On a JO-1MDW with firmware
+  4.10, pairing failed with `link_closed` before any code was displayed,
+  whenever the code request came several seconds after the discovery
+  (hass-aiphone-jo issue 94). As the official app does:
+  - `PairingFlow.connect()` sends the code request (`01002`, which has no
+    body) right after the TLS handshake, without waiting for the fingerprint
+    to be approved. The monitor displays its code at once.
+  - `discover()` stops repeating `01001` once a monitor accepted, and returns
+    0.3 s later (new `settle` argument) instead of waiting for the timeout.
+  - `PairingFlow.reconnect()` sends a new `01001` to the monitor before it
+    connects, and uses the port of the new reply. Without a reply, the known
+    address and port are used.
+
+  Verified with the test monitors of this repository, not yet on a real
+  monitor.
+
+### Changed
+
+- `PairingFlow.connect()` leaves the flow at `AWAITING_TRUST` with the code
+  already requested, or at `CODE_REQUESTED` when `expected_fingerprint`
+  matches. `approve()` is still required before `authenticate()`, which sends
+  nothing (and raises a `PairingError` with stage `trust`) until then. A
+  certificate that differs from `expected_fingerprint` still gets nothing.
+- `PairingFlow.request_code()` does nothing while a code is pending: callers
+  that still call it after `approve()` keep working. `PairingStep.CONNECTED`
+  is no longer reached.
+- `PairingFlow.reconnect()` accepts `expected_fingerprint` and no longer needs
+  an approved fingerprint: without one, the certificate is approved again.
+- The `pair` command requests the code before asking to trust the certificate.
+
+### Added
+
+- Debug log of the pairing link, without address, fingerprint or code: TLS
+  version and cipher suite, who closed the link and how long after the
+  handshake and after the last message sent, and whether the link was dropped
+  because of an unreadable message.
+
 ## [0.4.9] - 2026-12-23
 
 ### Fixed

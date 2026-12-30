@@ -13,16 +13,22 @@ from aiphone_jo import PairingError, PairingFlow, discover
 async with aiohttp.ClientSession() as session:
     monitor = (await discover())[0]
     async with PairingFlow(session) as flow:
-        peer = await flow.connect(monitor)       # TLS handshake, nothing sent yet
+        peer = await flow.connect(monitor)       # TLS, then the monitor displays a code
         print(peer.fingerprint)                  # show it to the user
         flow.approve(peer.fingerprint)           # after the user confirmed it
-        await flow.request_code()                # the monitor displays a code
         await flow.authenticate(input("Code: "))
         await flow.register_cloud()              # /registClient
         credentials = await flow.register_terminal("Home")
 
 store(credentials.to_storage())  # contains a private key: store it securely
 ```
+
+Call `connect()` right after `discover()`: a monitor that accepted the
+discovery closes a connection that stays silent for a few seconds. For that
+reason `connect()` requests the code (a message without content) before the
+fingerprint is approved; `authenticate()` sends nothing until `approve()` was
+called. With `connect(monitor, expected_fingerprint=...)`, a monitor presenting
+another certificate gets nothing at all.
 
 **Steps that can be called again on the same connection:**
 
@@ -32,8 +38,9 @@ store(credentials.to_storage())  # contains a private key: store it securely
 
 **Other failures close the connection:**
 
-- `await flow.reconnect()` reopens it with the already approved fingerprint.
-  The monitor must still be in *add smartphone* mode.
+- `await flow.reconnect()` discovers the monitor again, opens a new connection
+  with the already approved fingerprint and requests a new code. The monitor
+  must still be in *add smartphone* mode.
 - `await flow.cancel()` aborts, and deletes a cloud registration that has no
   terminal yet.
 

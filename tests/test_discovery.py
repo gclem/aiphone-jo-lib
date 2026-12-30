@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+import time
 from typing import Any
 
 import pytest
@@ -166,3 +167,36 @@ async def test_acceptance_wins_over_a_later_refusal_from_the_same_monitor() -> N
     result = await _run(replies, include_refused=True)
     assert result == [DiscoveredMonitor("127.0.0.1", 50000, 4, None, 0)]
     assert result[0].accepted
+
+
+async def test_broadcast_discovery_ends_soon_after_the_first_acceptance() -> None:
+    # A monitor that accepted waits for the pairing connection: no further 01001
+    # (repeats are due at 0.5 s and 1.0 s) and no wait until the timeout.
+    monitor, send_port, receive_port = await start_monitor(
+        [frame("11001", {"RSLT": 0, "PORT": 50000, "SYS": 4})]
+    )
+    started = time.monotonic()
+    try:
+        result = await discover(
+            ["127.0.0.1", "127.0.0.2"],
+            bind_address="127.0.0.1",
+            send_port=send_port,
+            receive_port=receive_port,
+            timeout=5,
+            settle=0.7,
+        )
+        elapsed = time.monotonic() - started
+        await asyncio.sleep(0.5)
+    finally:
+        assert monitor.transport is not None
+        monitor.transport.close()
+    assert result == [DiscoveredMonitor("127.0.0.1", 50000, 4, None, 0)]
+    assert 0.7 <= elapsed < 1.5
+    assert len(monitor.requests) == 1
+
+
+async def test_broadcast_discovery_keeps_waiting_after_a_refusal_only() -> None:
+    started = time.monotonic()
+    refused = await _run([frame("11001", {"RSLT": 2, "SYS": 4})], include_refused=True, settle=0)
+    assert time.monotonic() - started >= 0.3
+    assert [monitor.rslt for monitor in refused] == [2]

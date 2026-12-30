@@ -28,11 +28,27 @@ All messages are JSON objects with a `HEADER` (always carrying `MID`, a
 terminal limit reached. A monitor that accepted a first request answers
 `RSLT 2` to repeated ones.
 
+The official app (3.14, read statically) sends one `01001` at a time, every
+500 ms and at most 6 times, stops at the first reply, then opens the TLS
+connection and sends `01002` at once. `discover()` therefore stops repeating
+`01001` once a monitor accepted and returns 0.3 s later.
+
 ## Local pairing (TLS, JSON lines)
 
-The monitor presents a self-signed certificate; the terminal pins its SHA-256
-fingerprint after the user approved it, before sending anything. Frames are
-UTF-8 JSON objects terminated by `\n` with `HEADER.VER` `"1.0"`.
+The monitor presents a self-signed certificate; the official app does not
+verify it. This library pins its SHA-256 fingerprint: a certificate that
+differs from a pinned fingerprint gets nothing, and a fingerprint that is not
+known yet must be approved by the user before `01003`. Frames are UTF-8 JSON
+objects terminated by `\n` with `HEADER.VER` `"1.0"`.
+
+`01002` has no body and is sent right after the TLS handshake, before that
+approval. A monitor that accepted the discovery does not wait. Reported on a
+JO-1MDW with firmware 4.10: every attempt in which `01002` came after a
+broadcast discovery (3.5 s) and a fingerprint approved in a dialog ended with
+a closed connection and no code, while the code was displayed when `01002`
+was sent about 2.6 s after the start. The monitor's exact limit is not known.
+The app has no way to resume a connection: every TLS connection follows a new
+`01001`, which `PairingFlow.reconnect()` does too.
 
 | Step | Request | Reply | Notes |
 |---|---|---|---|
