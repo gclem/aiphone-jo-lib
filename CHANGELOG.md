@@ -6,6 +6,8 @@ All notable changes to `aiphone-jo` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-30
+
 ### Fixed
 
 - Pairing no longer keeps the monitor waiting. On a JO-1MDW with firmware
@@ -21,8 +23,9 @@ All notable changes to `aiphone-jo` are documented here. The format follows
     connects, and uses the port of the new reply. Without a reply, the known
     address and port are used.
 
-  Verified with the test monitors of this repository, not yet on a real
-  monitor.
+  This order comes from the code of the official app (3.14). It passes the
+  test monitors of this repository and has not been tried on a real monitor
+  yet.
 
 ### Changed
 
